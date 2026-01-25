@@ -18,6 +18,8 @@ on:
       - "uv.lock"
       - "**/*.py"
       - ".github/workflows/docker-build.yml"
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -45,16 +47,27 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Compute tags
+      - name: Compute image tags
         id: tags
         run: |
           IMAGE="ghcr.io/${{ github.repository }}"
-          SHA="$(echo '${{ github.sha }}' | cut -c1-7)"
-          TAGS="$IMAGE:$SHA"
+          TAGS=""
+
+          # Always tag with commit SHA
+          TAGS="$IMAGE:${{ github.sha }}"
+
+          # Tag latest on master branch
           if [ "${{ github.ref_name }}" = "master" ]; then
             TAGS="$TAGS,$IMAGE:latest"
           fi
-          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+
+          # Tag release version on GitHub release
+          if [ "${{ github.event_name }}" = "release" ]; then
+            VERSION="${{ github.event.release.tag_name }}"
+            VERSION="${VERSION#v}"  # strip leading v if present
+            TAGS="$TAGS,$IMAGE:$VERSION"
+          fi
+
           echo "tags=$TAGS" >> "$GITHUB_OUTPUT"
 
       - name: Build (and push on non-PR)
