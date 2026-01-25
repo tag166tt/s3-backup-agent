@@ -64,18 +64,34 @@ jobs:
               TAGS="$TAGS,$IMAGE:latest"
             fi
           fi
-          
+
           if [ "${{ github.ref_name }}" = "master" ] && [ "${{ github.event_name }}" = "push" ]; then
             TAGS="$TAGS,$IMAGE:edge"
           fi
 
           echo "tags=$TAGS" >> "$GITHUB_OUTPUT"
 
-      - name: Build (and push on non-PR)
+      # Multi-arch builds:
+      # - PRs: build only amd64 (faster) and do not push
+      # - push/release: build amd64 + arm64 and push a multi-arch manifest
+      - name: "Build (PR: amd64 only, no push)"
+        if: github.event_name == 'pull_request'
         uses: docker/build-push-action@v6
         with:
           context: .
-          push: ${{ github.event_name != 'pull_request' }}
+          push: false
           tags: ${{ steps.tags.outputs.tags }}
+          platforms: linux/amd64
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build & Push (multi-arch)
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          platforms: linux/amd64,linux/arm64
           cache-from: type=gha
           cache-to: type=gha,mode=max
