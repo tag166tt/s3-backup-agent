@@ -3,14 +3,21 @@ name: flake8
 on:
   push:
     branches: ["master"]
+    paths:
+      - "**/*.py"
+      - "pyproject.toml"
+      - "uv.lock"
   pull_request:
+    paths:
+      - "**/*.py"
+      - "pyproject.toml"
+      - "uv.lock"
 
 permissions:
   contents: read
 
 jobs:
   flake8:
-    name: Run flake8
     runs-on: ubuntu-latest
 
     steps:
