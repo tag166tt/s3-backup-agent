@@ -1,0 +1,28 @@
+[flake8]
+max-line-length = 120
+
+# Ignore rules that conflict with Black's formatting
+extend-ignore =
+    E203,
+    W503,
+
+# Exclude common directories that shouldn't be linted
+exclude =
+    .git,
+    __pycache__,
+    build,
+    dist,
+    .venv,
+    venv,
+    migrations,
+    .mypy_cache,
+    .pytest_cache
+
+# Max complexity threshold (cyclomatic complexity)
+max-complexity = 10
+
+# Show source for easier debugging
+show-source = true
+
+# Count total errors
+count = true
