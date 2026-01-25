@@ -1,0 +1,229 @@
+# s3-backup-agent
+
+`s3-backup-agent` is a lightweight, Docker-first service that performs **encrypted, scheduled backups of folders to S3-compatible object storage**.
+
+It is designed to run continuously as a container, automatically backing up mounted folders, exposing health status and Prometheus metrics, and requiring minimal configuration.
+
+---
+
+## Table of Contents
+
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Requirements](#requirements)
+- [Quick start](#quick-start)
+- [Configuration](#configuration)
+  - [Required environment variables](#required-environment-variables)
+  - [Scheduling](#scheduling)
+  - [Folder discovery](#folder-discovery)
+  - [S3 object naming](#s3-object-naming)
+  - [Healthcheck](#healthcheck)
+- [Prometheus metrics](#prometheus-metrics)
+- [Volumes](#volumes)
+- [Development](#development)
+- [Security notes](#security-notes)
+- [Why this exists](#why-this-exists)
+- [License](#license)
+
+---
+
+## Features
+
+- 🔐 **Strong encryption** (AES-256, password-based)
+- ☁️ **S3-compatible storage**
+  - AWS S3
+  - MinIO
+  - Ceph
+  - Wasabi
+  - Backblaze B2 (S3 API)
+  - OVH
+  - Any other S3-compatible storage
+- 🐳 **Docker-first design**
+- ⏱️ **Scheduled execution**
+  - Fixed interval
+  - Daily at a specific UTC time
+- ⚙️ **Concurrent backups** of multiple folders
+- ❤️ **Docker healthcheck**
+- 📊 **Prometheus metrics**
+- 🧱 **Vendor-neutral** (no AWS-specific assumptions)
+
+---
+
+## How it works
+
+1. All folders to back up are mounted as subdirectories under `/data`
+2. Each folder is:
+   - zipped
+   - encrypted
+   - uploaded to object storage
+3. Objects are stored using this key format:
+
+`<S3_PREFIX>/<folder_name>/<UTC_TIMESTAMP>.zip.enc`
+
+Example:
+
+```txt
+backups/photos/20260125T023000Z.zip.enc  
+backups/documents/20260125T023000Z.zip.enc
+```
+
+---
+
+## Requirements
+
+- Docker (or compatible runtime)
+- S3-compatible object storage
+- An encryption password
+
+---
+
+## Quick start
+
+### Run with Docker
+
+```bash
+docker run --rm \
+  -v /host/data:/data:ro \
+  -e BACKUP_DAILY_UTC=02:30 \
+  -e S3_ENDPOINT_URL=https://minio.example.com \
+  -e S3_BUCKET=my-backups \
+  -e BACKUP_PASSWORD=super-secret \
+  -e AWS_ACCESS_KEY_ID=... \
+  -e AWS_SECRET_ACCESS_KEY=... \
+  s3-backup-agent
+```
+
+---
+
+## Configuration
+
+### Required environment variables
+
+| Variable                | Description                    |
+|-------------------------|--------------------------------|
+| `S3_ENDPOINT_URL`       | S3 endpoint (AWS, MinIO, etc.) |
+| `S3_BUCKET`             | Destination bucket             |
+| `BACKUP_PASSWORD`       | Encryption password            |
+| `AWS_ACCESS_KEY_ID`     | S3 access key                  |
+| `AWS_SECRET_ACCESS_KEY` | S3 secret key                  |
+
+### Scheduling
+
+| Variable                  | Description                |
+|---------------------------|----------------------------|
+| `BACKUP_INTERVAL_SECONDS` | Run every N seconds        |
+| `BACKUP_DAILY_UTC`        | Run daily at `HH:MM` (UTC) |
+
+### Folder discovery
+
+| Variable                 | Default   | Description                             |
+|--------------------------|-----------|-----------------------------------------|
+| `BACKUP_DATA_ROOT`       | `/data`   | Root directory for backups              |
+| `BACKUP_EXCLUDE`         | *(unset)* | Comma-separated folder names to ignore  |
+| `BACKUP_MAX_CONCURRENCY` | `4`       | Number of folders backed up in parallel |
+| `BACKUP_JITTER_SECONDS`  | `0`       | Random startup delay                    |
+
+### S3 object naming
+
+| Variable            | Default    | Description                                |
+|---------------------|------------|--------------------------------------------|
+| `S3_PREFIX`         | *(unset)*  | Optional top-level prefix (e.g. `backups`) |
+| `BACKUP_KEY_SUFFIX` | `.zip.enc` | Object suffix                              |
+
+### Healthcheck
+
+`s3-backup-agent` writes a heartbeat file after each successful backup batch.
+
+| Variable                      | Default             | Description              |
+| ----------------------------- | ------------------- | ------------------------ |
+| `HEALTHCHECK_FILE`            | `/tmp/last_success` | Heartbeat file           |
+| `HEALTHCHECK_MAX_AGE_SECONDS` | `7200`              | Max age before unhealthy |
+
+---
+
+## Prometheus metrics
+
+Metrics are exposed on `http://<container>:8000/metrics`
+
+### Available metrics
+
+- `backup_runs_total{folder,result}`
+- `backup_run_duration_seconds{folder}`
+- `backup_in_progress`
+- `backup_last_success_timestamp`
+- `backup_last_batch_duration_seconds`
+- `backup_last_batch_success`
+- `backup_discovered_folders`
+
+Change the port with:
+
+```bash
+-e METRICS_PORT=9000
+```
+
+---
+
+## Volumes
+
+| Path    | Purpose                                          |
+| ------- | ------------------------------------------------ |
+| `/data` | Source folders (recommended: read-only)          |
+| `/tmp`  | Temporary files (optional mount for performance) |
+
+Example:
+
+```bash
+-v /host/data:/data:ro
+-v /host/tmp:/tmp
+```
+
+---
+
+## Development
+
+### Setup
+
+```bash
+make init
+```
+
+### Linting
+
+```bash
+make lint
+```
+
+### Update dependencies
+
+```bash
+make lock
+make sync
+```
+
+---
+
+## Security notes
+
+- Encryption happens before upload
+- Object storage never sees plaintext data
+- Keep your `BACKUP_PASSWORD` safe — it is required to decrypt backups
+- Prefer mounting `/data` as read-only
+
+---
+
+## Why this exists
+
+`s3-backup-agent` is intentionally simple:
+
+- No databases
+- No stateful services
+- No cloud lock-in
+- No complex configuration
+
+**Just encrypted backups, done reliably.**
+
+---
+
+## License
+
+MIT License
