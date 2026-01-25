@@ -3,45 +3,6 @@ revision = 3
 requires-python = ">=3.12"
 
 [[package]]
-name = "backup-to-s3"
-version = "0.1.0"
-source = { virtual = "." }
-dependencies = [
-    { name = "boto3" },
-    { name = "cryptography" },
-    { name = "prometheus-client" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "black" },
-    { name = "boto3-stubs" },
-    { name = "flake8" },
-    { name = "flake8-black" },
-    { name = "flake8-comprehensions" },
-    { name = "flake8-isort" },
-    { name = "isort" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "boto3", specifier = ">=1.42.34" },
-    { name = "cryptography", specifier = ">=46.0.3" },
-    { name = "prometheus-client", specifier = ">=0.24.1" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "black", specifier = ">=26.1.0" },
-    { name = "boto3-stubs", specifier = ">=1.42.34" },
-    { name = "flake8", specifier = ">=7.3.0" },
-    { name = "flake8-black", specifier = ">=0.4.0" },
-    { name = "flake8-comprehensions", specifier = ">=3.17.0" },
-    { name = "flake8-isort", specifier = ">=7.0.0" },
-    { name = "isort", specifier = ">=7.0.0" },
-]
-
-[[package]]
 name = "black"
 version = "26.1.0"
 source = { registry = "https://pypi.org/simple" }
@@ -450,6 +411,45 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/8d/de/a6f5e43115b4fbf4b93aa87d6c83c79932cdb084f9711daae04549e1e4ad/pytokens-0.4.0-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:4b5770abeb2a24347380a1164a558f0ebe06e98aedbd54c45f7929527a5fb26e", size = 305652, upload-time = "2026-01-19T07:59:33.685Z" },
     { url = "https://files.pythonhosted.org/packages/ab/3d/c136e057cb622e36e0c3ff7a8aaa19ff9720050c4078235691da885fe6ee/pytokens-0.4.0-cp314-cp314t-win_amd64.whl", hash = "sha256:74500d72c561dad14c037a9e86a657afd63e277dd5a3bb7570932ab7a3b12551", size = 115472, upload-time = "2026-01-19T07:59:34.734Z" },
     { url = "https://files.pythonhosted.org/packages/7c/3c/6941a82f4f130af6e1c68c076b6789069ef10c04559bd4733650f902fd3b/pytokens-0.4.0-py3-none-any.whl", hash = "sha256:0508d11b4de157ee12063901603be87fb0253e8f4cb9305eb168b1202ab92068", size = 13224, upload-time = "2026-01-19T07:59:49.822Z" },
+]
+
+[[package]]
+name = "s3-backup-agent"
+version = "0.1.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "boto3" },
+    { name = "cryptography" },
+    { name = "prometheus-client" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "black" },
+    { name = "boto3-stubs" },
+    { name = "flake8" },
+    { name = "flake8-black" },
+    { name = "flake8-comprehensions" },
+    { name = "flake8-isort" },
+    { name = "isort" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "boto3", specifier = ">=1.42.34" },
+    { name = "cryptography", specifier = ">=46.0.3" },
+    { name = "prometheus-client", specifier = ">=0.24.1" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "black", specifier = ">=26.1.0" },
+    { name = "boto3-stubs", specifier = ">=1.42.34" },
+    { name = "flake8", specifier = ">=7.3.0" },
+    { name = "flake8-black", specifier = ">=0.4.0" },
+    { name = "flake8-comprehensions", specifier = ">=3.17.0" },
+    { name = "flake8-isort", specifier = ">=7.0.0" },
+    { name = "isort", specifier = ">=7.0.0" },
 ]
 
 [[package]]

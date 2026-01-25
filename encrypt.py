@@ -1,8 +1,8 @@
 import os
+from pathlib import Path
 import sys
 import tempfile
 import zipfile
-from pathlib import Path
 
 from crypto import encrypt_file
 from env import env

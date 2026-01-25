@@ -1,9 +1,9 @@
 import asyncio
+from datetime import datetime, timedelta, timezone
 import os
+from pathlib import Path
 import random
 import sys
-from datetime import datetime, timezone, timedelta
-from pathlib import Path
 from typing import List
 
 from prometheus_client import Counter, Gauge, Histogram, start_http_server

@@ -1,7 +1,7 @@
-import os
-import sys
 from datetime import datetime, timezone
+import os
 from pathlib import Path
+import sys
 
 HEALTH_FILE = Path(os.getenv("HEALTHCHECK_FILE", "/tmp/last_success"))
 MAX_AGE_SECONDS = int(os.getenv("HEALTHCHECK_MAX_AGE_SECONDS", "7200"))
