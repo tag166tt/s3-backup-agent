@@ -1,8 +1,15 @@
 # s3-backup-agent
 
+![Python](https://img.shields.io/badge/python-3.12-blue.svg)
+![uv](https://img.shields.io/badge/deps-uv-purple)
 ![flake8](https://github.com/tag166tt/s3-backup-agent/actions/workflows/flake8.yml/badge.svg)
 [![Black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
 [![isort](https://img.shields.io/badge/imports-isort-1674b1.svg)](https://pycqa.github.io/isort/)
+
+![Docker](https://img.shields.io/badge/docker-ready-blue)
+![GHCR](https://img.shields.io/badge/container-GHCR-blue)
+
+![License](https://img.shields.io/github/license/tag166tt/s3-backup-agent)
 
 `s3-backup-agent` is a lightweight, Docker-first service that performs **encrypted, scheduled backups of folders to S3-compatible object storage**.
 
