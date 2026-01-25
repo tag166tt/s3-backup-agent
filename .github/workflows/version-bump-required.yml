@@ -1,0 +1,139 @@
+name: version-bump-required
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  require-version-bump:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout (full history for diff)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate version bump if relevant files changed
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          BASE_REF="${{ github.base_ref }}"
+          echo "Base ref: $BASE_REF"
+
+          # Ensure we have the base branch locally
+          git fetch origin "$BASE_REF":"origin/$BASE_REF" --depth=1
+
+          # Define what "relevant" means for your project:
+          # - Python source
+          # - Docker build inputs
+          # - dependency definitions/lock
+          # Adjust these patterns to your taste.
+          RELEVANT_REGEX='(^|/)([^/]+\.py)$|^Dockerfile$|^\.dockerignore$|^pyproject\.toml$|^uv\.lock$'
+
+          # List changed files in this PR (base..HEAD)
+          CHANGED="$(git diff --name-only "origin/$BASE_REF"...HEAD || true)"
+          echo "Changed files:"
+          echo "$CHANGED"
+
+          # If nothing relevant changed, succeed early
+          if ! echo "$CHANGED" | grep -Eq "$RELEVANT_REGEX"; then
+            echo "No relevant files changed; version bump not required."
+            exit 0
+          fi
+
+          echo "Relevant changes detected; checking pyproject.toml version bump..."
+
+          python - <<'PY'
+          import re
+          import subprocess
+          import sys
+          import tomllib
+
+          base_ref = "${{ github.base_ref }}"
+
+          def read_pyproject_from_git(rev: str) -> bytes:
+              # Read pyproject.toml at a given git revision
+              return subprocess.check_output(["git", "show", f"{rev}:pyproject.toml"])
+
+          def read_pyproject_from_fs() -> bytes:
+              with open("pyproject.toml", "rb") as f:
+                  return f.read()
+
+          def parse_version(v: str) -> tuple:
+              """
+              Compare versions without extra dependencies:
+              - Accepts semver-ish: 1.2.3, v1.2.3, 1.2.3-alpha.1
+              - Strips leading 'v'
+              - Compares numeric core (major, minor, patch) first
+              - Treats prerelease as lower than the same stable version
+              - If prerelease exists, compares prerelease parts lexicographically/numerically
+              """
+              v = v.strip()
+              if v.startswith("v"):
+                  v = v[1:]
+
+              # Split build metadata
+              v = v.split("+", 1)[0]
+
+              # Split prerelease
+              if "-" in v:
+                  core, pre = v.split("-", 1)
+                  pre_parts = pre.split(".")
+                  pre_key = []
+                  for p in pre_parts:
+                      if p.isdigit():
+                          pre_key.append((0, int(p)))
+                      else:
+                          pre_key.append((1, p))
+                  prerelease = (0, tuple(pre_key))  # prerelease flag 0 (lower)
+              else:
+                  core = v
+                  prerelease = (1, ())  # stable flag 1 (higher)
+
+              core_nums = core.split(".")
+              # Pad to 3 parts (major.minor.patch) for comparison
+              nums = []
+              for i in range(3):
+                  try:
+                      part = core_nums[i]
+                  except IndexError:
+                      part = "0"
+                  if not re.fullmatch(r"\d+", part):
+                      raise ValueError(f"Non-numeric version core part: {part!r} in {v!r}")
+                  nums.append(int(part))
+
+              return (nums[0], nums[1], nums[2], prerelease)
+
+          def get_version(data: bytes) -> str:
+              obj = tomllib.loads(data.decode("utf-8"))
+              try:
+                  return obj["project"]["version"]
+              except KeyError:
+                  raise SystemExit("pyproject.toml missing [project].version")
+
+          base_bytes = read_pyproject_from_git(f"origin/{base_ref}")
+          head_bytes = read_pyproject_from_fs()
+
+          base_v = get_version(base_bytes)
+          head_v = get_version(head_bytes)
+
+          base_k = parse_version(base_v)
+          head_k = parse_version(head_v)
+
+          print(f"Base version: {base_v}")
+          print(f"PR   version: {head_v}")
+
+          if head_k <= base_k:
+              print(
+                  "\nERROR: Version was not bumped.\n"
+                  "This PR changes relevant files, so [project].version in pyproject.toml must be increased.\n"
+              )
+              sys.exit(1)
+
+          print("OK: version bumped.")
+          PY
