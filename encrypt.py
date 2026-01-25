@@ -10,6 +10,14 @@ from s3 import build_object_key, make_s3_client, upload_to_s3
 
 
 def zip_folder(src_dir: Path, zip_path: Path) -> None:
+    """Zips a folder into a ZIP file.
+
+    The root folder name is preserved inside the ZIP.
+
+    Args:
+        src_dir: The Path to the source directory to zip.
+        zip_path: The Path to the destination ZIP file.
+    """
     src_dir = src_dir.resolve()
     with zipfile.ZipFile(
         zip_path,
@@ -27,6 +35,14 @@ def zip_folder(src_dir: Path, zip_path: Path) -> None:
 
 
 def main() -> int:
+    """The main entry point for the encryption and upload script.
+
+    Expects a folder path as a command-line argument.
+    Zips the folder, encrypts the ZIP file, and uploads it to S3.
+
+    Returns:
+        0 on success, 2 on invalid arguments or missing configuration.
+    """
     if len(sys.argv) != 2:
         print(f"Usage: {Path(sys.argv[0]).name} <folder_path>", file=sys.stderr)
         return 2

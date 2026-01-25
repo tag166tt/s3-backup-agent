@@ -8,6 +8,11 @@ from s3 import download_object_bytes, make_s3_client
 
 
 def parse_args():
+    """Parses command-line arguments for the decryption script.
+
+    Returns:
+        The parsed argparse.Namespace object.
+    """
     p = argparse.ArgumentParser(description="Download and decrypt an encrypted ZIP from S3-compatible storage.")
     p.add_argument("key", help="S3 object key to download (e.g. backups/20260125T120000Z-folder.zip.enc)")
     p.add_argument("--out", default=None, help="Output path for decrypted ZIP (default: ./decrypted.zip)")
@@ -15,6 +20,14 @@ def parse_args():
 
 
 def main() -> int:
+    """The main entry point for the decryption script.
+
+    Downloads an encrypted object from S3, decrypts it using the provided
+    password, and saves the result as a ZIP file.
+
+    Returns:
+        0 on success, non-zero on failure.
+    """
     args = parse_args()
 
     bucket = env("S3_BUCKET")
