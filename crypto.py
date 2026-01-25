@@ -11,6 +11,15 @@ KEY_LEN = 32  # AES-256
 
 
 def derive_key(password: str, salt: bytes) -> bytes:
+    """Derives a cryptographic key from a password and salt using Scrypt.
+
+    Args:
+        password: The password to derive the key from.
+        salt: A random salt for the key derivation.
+
+    Returns:
+        The derived 32-byte key.
+    """
     kdf = Scrypt(
         salt=salt,
         length=KEY_LEN,
@@ -22,6 +31,16 @@ def derive_key(password: str, salt: bytes) -> bytes:
 
 
 def encrypt_file(password: str, in_path: Path, out_path: Path) -> None:
+    """Encrypts a file and writes the result to another file.
+
+    Uses AES-GCM for encryption and Scrypt for key derivation.
+    The output format is: MAGIC + SALT + NONCE + CIPHERTEXT.
+
+    Args:
+        password: The encryption password.
+        in_path: The Path to the plaintext file.
+        out_path: The Path to the destination ciphertext file.
+    """
     salt = os.urandom(SALT_LEN)
     key = derive_key(password, salt)
 
@@ -36,6 +55,18 @@ def encrypt_file(password: str, in_path: Path, out_path: Path) -> None:
 
 
 def decrypt_bytes(password: str, data: bytes) -> bytes:
+    """Decrypts bytes that were encrypted with encrypt_file.
+
+    Args:
+        password: The decryption password.
+        data: The encrypted data bytes.
+
+    Returns:
+        The decrypted plaintext bytes.
+
+    Raises:
+        ValueError: If the data is too short or has an invalid header.
+    """
     min_len = len(MAGIC) + SALT_LEN + NONCE_LEN + 1
     if len(data) < min_len or data[: len(MAGIC)] != MAGIC:
         raise ValueError("Not a valid encrypted object (missing header/magic).")

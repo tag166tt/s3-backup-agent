@@ -8,6 +8,12 @@ MAX_AGE_SECONDS = int(os.getenv("HEALTHCHECK_MAX_AGE_SECONDS", "7200"))
 
 
 def main() -> int:
+    """Checks the age of the health check file.
+
+    Returns:
+        0 if the health check file exists and is younger than MAX_AGE_SECONDS.
+        Otherwise, returns 1.
+    """
     if not HEALTH_FILE.exists():
         return 1
     try:
