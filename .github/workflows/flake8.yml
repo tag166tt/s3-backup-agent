@@ -7,11 +7,15 @@ on:
       - "**/*.py"
       - "pyproject.toml"
       - "uv.lock"
+      - ".flake8"
+      - ".github/workflows/flake8.yml"
   pull_request:
     paths:
       - "**/*.py"
       - "pyproject.toml"
       - "uv.lock"
+      - ".flake8"
+      - ".github/workflows/flake8.yml"
 
 permissions:
   contents: read
