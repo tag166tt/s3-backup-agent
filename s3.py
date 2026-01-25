@@ -114,7 +114,7 @@ def build_object_key(folder: Path) -> str:
     folder_name = folder.name
 
     # Filename is UTC datetime
-    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%S.Z")
     suffix = env("BACKUP_KEY_SUFFIX", ".zip.enc") or ".zip.enc"
 
     # Optional global prefix, e.g. "backups" (no trailing slash needed)
