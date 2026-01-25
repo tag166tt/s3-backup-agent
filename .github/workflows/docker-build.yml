@@ -3,7 +3,21 @@ name: docker-build
 on:
   push:
     branches: ["**"]
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "**/*.py"
+      - ".github/workflows/docker-build.yml"
   pull_request:
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "**/*.py"
+      - ".github/workflows/docker-build.yml"
 
 permissions:
   contents: read
@@ -35,7 +49,7 @@ jobs:
         id: tags
         run: |
           IMAGE="ghcr.io/${{ github.repository }}"
-          SHA="${{ github.sha }}"
+          SHA="$(echo '${{ github.sha }}' | cut -c1-7)"
           TAGS="$IMAGE:$SHA"
           if [ "${{ github.ref_name }}" = "master" ]; then
             TAGS="$TAGS,$IMAGE:latest"
