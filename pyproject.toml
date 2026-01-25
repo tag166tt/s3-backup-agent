@@ -2,7 +2,6 @@
 name = "s3-backup-agent"
 description = "Encrypted, scheduled backups to S3-compatible object storage"
 version = "0.1.0"
-description = "Tool to backup contents of a folder to Object Storage"
 requires-python = ">=3.12"
 dependencies = [
     "boto3>=1.42.34",
