@@ -19,7 +19,7 @@ on:
       - "**/*.py"
       - ".github/workflows/docker-build.yml"
   release:
-    types: [published, edited]
+    types: [published]
 
 permissions:
   contents: read
