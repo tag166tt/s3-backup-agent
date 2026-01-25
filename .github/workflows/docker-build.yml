@@ -49,23 +49,24 @@ jobs:
 
       - name: Compute image tags
         id: tags
+        shell: bash
         run: |
           IMAGE="ghcr.io/${{ github.repository }}"
-          TAGS=""
-
-          # Always tag with commit SHA
           TAGS="$IMAGE:${{ github.sha }}"
 
-          # Tag latest on master branch
-          if [ "${{ github.ref_name }}" = "master" ]; then
-            TAGS="$TAGS,$IMAGE:latest"
-          fi
-
-          # Tag release version on GitHub release
           if [ "${{ github.event_name }}" = "release" ]; then
             VERSION="${{ github.event.release.tag_name }}"
             VERSION="${VERSION#v}"  # strip leading v if present
             TAGS="$TAGS,$IMAGE:$VERSION"
+
+            # Update latest only if NOT a prerelease
+            if [ "${{ github.event.release.prerelease }}" = "false" ]; then
+              TAGS="$TAGS,$IMAGE:latest"
+            fi
+          fi
+          
+          if [ "${{ github.ref_name }}" = "master" ] && [ "${{ github.event_name }}" = "push" ]; then
+            TAGS="$TAGS,$IMAGE:edge"
           fi
 
           echo "tags=$TAGS" >> "$GITHUB_OUTPUT"
