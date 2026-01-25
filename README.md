@@ -101,7 +101,7 @@ docker run --rm \
   -e BACKUP_PASSWORD=super-secret \
   -e AWS_ACCESS_KEY_ID=... \
   -e AWS_SECRET_ACCESS_KEY=... \
-  s3-backup-agent
+  ghcr.io/tag166tt/s3-backup-agent
 ```
 
 ---
