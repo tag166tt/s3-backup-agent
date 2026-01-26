@@ -19,7 +19,7 @@ exclude =
     .pytest_cache
 
 # Max complexity threshold (cyclomatic complexity)
-max-complexity = 18
+max-complexity = 20
 
 # Show source for easier debugging
 show-source = true

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Iterable
 
 import boto3
 from boto3.s3.transfer import TransferConfig
@@ -16,9 +17,9 @@ def make_s3_client() -> "boto3.client":
     path_style = env_bool("S3_PATH_STYLE", False)
     verify_ssl = env_bool("S3_VERIFY_SSL", True)
 
-    access_key = env("S3_ACCESS_KEY")
-    secret_key = env("S3_SECRET_KEY")
-    session_token = env("S3_SESSION_TOKEN")  # optional
+    access_key = env("S3_ACCESS_KEY") or env("AWS_ACCESS_KEY_ID")
+    secret_key = env("S3_SECRET_KEY") or env("AWS_SECRET_ACCESS_KEY")
+    session_token = env("S3_SESSION_TOKEN") or env("AWS_SESSION_TOKEN")
 
     if not endpoint_url:
         raise SystemExit("Missing env var: S3_ENDPOINT_URL")
@@ -90,7 +91,7 @@ def build_object_key(folder: Path) -> str:
     """
     folder_name = folder.name
 
-    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%SZ")
     suffix = env("BACKUP_KEY_SUFFIX", ".zip.enc") or ".zip.enc"
 
     base_prefix = (env("S3_PREFIX", "") or "").strip("/")
@@ -98,3 +99,106 @@ def build_object_key(folder: Path) -> str:
         return f"{base_prefix}/{folder_name}/{ts}{suffix}"
 
     return f"{folder_name}/{ts}{suffix}"
+
+
+_TS_FMT = "%Y-%m-%dT%H-%M-%SZ"
+
+
+def iter_object_keys(client, bucket: str, prefix: str) -> Iterable[str]:
+    token = None
+    while True:
+        kwargs = {"Bucket": bucket, "Prefix": prefix}
+        if token:
+            kwargs["ContinuationToken"] = token
+
+        resp = client.list_objects_v2(**kwargs)
+        for obj in resp.get("Contents", []):
+            yield obj["Key"]
+
+        if resp.get("IsTruncated"):
+            token = resp.get("NextContinuationToken")
+        else:
+            break
+
+
+def delete_keys(client, bucket: str, keys: list[str]) -> None:
+    if not keys:
+        return
+
+    for i in range(0, len(keys), 1000):
+        batch = keys[i : i + 1000]
+        client.delete_objects(
+            Bucket=bucket,
+            Delete={"Objects": [{"Key": k} for k in batch], "Quiet": True},
+        )
+
+
+def _parse_ts_from_key(key: str, suffix: str) -> datetime | None:
+    """
+    Extract UTC timestamp from a key like:
+      <prefix>/<folder>/<YYYY-MM-DDTHH-MM-SSZ><suffix>
+    Returns None if format doesn't match.
+    """
+    filename = key.rsplit("/", 1)[-1]
+    if not filename.endswith(suffix):
+        return None
+
+    ts_str = filename[: -len(suffix)]
+    try:
+        return datetime.strptime(ts_str, _TS_FMT).replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def apply_retention_for_prefix(
+    client,
+    bucket: str,
+    prefix: str,
+    retention_days: int,
+    suffix: str = ".zip.enc",
+    now: datetime | None = None,
+) -> int:
+    """
+    Delete objects older than retention_days under a prefix.
+
+    Streaming implementation:
+      - iterates keys under the prefix
+      - buffers deletions up to delete_batch_size
+      - calls DeleteObjects in batches (max 1000 per S3 API)
+
+    Only deletes keys whose filename matches the timestamp format + suffix.
+    Returns number of deleted objects.
+    """
+    delete_batch_size = env_int("S3_DELETE_BATCH_SIZE", 1000)
+    if retention_days <= 0:
+        return 0
+
+    if delete_batch_size < 1:
+        delete_batch_size = 1
+    if delete_batch_size > 1000:
+        delete_batch_size = 1000
+
+    now = now or datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=retention_days)
+
+    deleted_count = 0
+    batch: list[str] = []
+
+    for key in iter_object_keys(client, bucket, prefix):
+        ts = _parse_ts_from_key(key, suffix=suffix)
+        if ts is None or ts >= cutoff:
+            continue
+
+        batch.append(key)
+
+        if len(batch) >= delete_batch_size:
+            delete_keys(client, bucket, batch)
+            deleted_count += len(batch)
+            batch.clear()
+
+    # Flush last partial batch
+    if batch:
+        delete_keys(client, bucket, batch)
+        deleted_count += len(batch)
+
+    return deleted_count

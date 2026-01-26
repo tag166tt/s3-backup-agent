@@ -31,9 +31,12 @@ def main() -> int:
     out_path = Path(args.out).expanduser() if args.out else Path("decrypted.zip")
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
+    work_dir = Path(env("BACKUP_WORK_DIR", "/tmp")).expanduser()
+    work_dir.mkdir(parents=True, exist_ok=True)
+
     s3 = make_s3_client()
 
-    with tempfile.TemporaryDirectory() as td:
+    with tempfile.TemporaryDirectory(dir=str(work_dir)) as td:
         td_path = Path(td)
         enc_path = td_path / "downloaded.zip.enc"
 
