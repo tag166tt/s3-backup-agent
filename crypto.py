@@ -1,83 +1,151 @@
 import os
 from pathlib import Path
 
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from cryptography.hazmat.primitives import hashes, hmac
 
-MAGIC = b"ZENC1"
+MAGIC = b"ZENC2"  # new format (streaming)
 SALT_LEN = 16
-NONCE_LEN = 12
-KEY_LEN = 32  # AES-256
+IV_LEN = 16  # AES-CTR IV length
+ENC_KEY_LEN = 32  # AES-256
+MAC_KEY_LEN = 32  # HMAC-SHA256 key
+KDF_LEN = ENC_KEY_LEN + MAC_KEY_LEN
+
+CHUNK_SIZE = 1024 * 1024  # 1 MiB
 
 
-def derive_key(password: str, salt: bytes) -> bytes:
-    """Derives a cryptographic key from a password and salt using Scrypt.
-
-    Args:
-        password: The password to derive the key from.
-        salt: A random salt for the key derivation.
-
-    Returns:
-        The derived 32-byte key.
-    """
+def _derive_keys(password: str, salt: bytes) -> tuple[bytes, bytes]:
     kdf = Scrypt(
         salt=salt,
-        length=KEY_LEN,
+        length=KDF_LEN,
         n=2**14,
         r=8,
         p=1,
     )
-    return kdf.derive(password.encode("utf-8"))
+    key_material = kdf.derive(password.encode("utf-8"))
+    return key_material[:ENC_KEY_LEN], key_material[ENC_KEY_LEN:]
 
 
 def encrypt_file(password: str, in_path: Path, out_path: Path) -> None:
-    """Encrypts a file and writes the result to another file.
+    """
+    Streaming encryption:
+      Output format:
+        MAGIC(5) || salt(16) || iv(16) || ciphertext(...) || hmac(32)
 
-    Uses AES-GCM for encryption and Scrypt for key derivation.
-    The output format is: MAGIC + SALT + NONCE + CIPHERTEXT.
-
-    Args:
-        password: The encryption password.
-        in_path: The Path to the plaintext file.
-        out_path: The Path to the destination ciphertext file.
+    Cipher: AES-256-CTR
+    Integrity: HMAC-SHA256 over (MAGIC || salt || iv || ciphertext)
     """
     salt = os.urandom(SALT_LEN)
-    key = derive_key(password, salt)
+    iv = os.urandom(IV_LEN)
+    enc_key, mac_key = _derive_keys(password, salt)
 
-    nonce = os.urandom(NONCE_LEN)
-    aesgcm = AESGCM(key)
+    cipher = Cipher(algorithms.AES(enc_key), modes.CTR(iv))
+    encryptor = cipher.encryptor()
 
-    plaintext = in_path.read_bytes()
-    ciphertext = aesgcm.encrypt(nonce, plaintext, associated_data=None)
+    h = hmac.HMAC(mac_key, hashes.SHA256())
+    header = MAGIC + salt + iv
+    h.update(header)
 
-    # Format: b"ZENC1" + salt + nonce + ciphertext
-    out_path.write_bytes(b"ZENC1" + salt + nonce + ciphertext)
+    with in_path.open("rb") as fin, out_path.open("wb") as fout:
+        fout.write(header)
+
+        while True:
+            chunk = fin.read(CHUNK_SIZE)
+            if not chunk:
+                break
+            c = encryptor.update(chunk)
+            h.update(c)
+            fout.write(c)
+
+        final = encryptor.finalize()
+        if final:
+            h.update(final)
+            fout.write(final)
+
+        tag = h.finalize()
+        fout.write(tag)
 
 
-def decrypt_bytes(password: str, data: bytes) -> bytes:
-    """Decrypts bytes that were encrypted with encrypt_file.
-
-    Args:
-        password: The decryption password.
-        data: The encrypted data bytes.
-
-    Returns:
-        The decrypted plaintext bytes.
-
-    Raises:
-        ValueError: If the data is too short or has an invalid header.
+def decrypt_file(password: str, in_path: Path, out_path: Path) -> None:
     """
-    min_len = len(MAGIC) + SALT_LEN + NONCE_LEN + 1
-    if len(data) < min_len or data[: len(MAGIC)] != MAGIC:
-        raise ValueError("Not a valid encrypted object (missing header/magic).")
+    Streaming decryption with integrity verification.
 
-    off = len(MAGIC)
-    salt = data[off : off + SALT_LEN]
-    off += SALT_LEN
-    nonce = data[off : off + NONCE_LEN]
-    off += NONCE_LEN
-    ciphertext = data[off:]
+    Does not load into memory; decrypts to a temp file, verifies HMAC,
+    then atomically replaces the output file.
+    """
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_out = out_path.with_suffix(out_path.suffix + ".tmp")
 
-    key = derive_key(password, salt)
-    aesgcm = AESGCM(key)
-    return aesgcm.decrypt(nonce, ciphertext, associated_data=None)
+    # Ensure we don't accidentally keep an old tmp from a previous crash
+    if tmp_out.exists():
+        tmp_out.unlink()
+
+    try:
+        with in_path.open("rb") as fin:
+            header_len = len(MAGIC) + SALT_LEN + IV_LEN
+            header = fin.read(header_len)
+            if len(header) != header_len:
+                raise ValueError("Encrypted file too short (missing header).")
+            if not header.startswith(MAGIC):
+                raise ValueError("Not a valid encrypted file (bad magic).")
+
+            salt = header[len(MAGIC) : len(MAGIC) + SALT_LEN]
+            iv = header[len(MAGIC) + SALT_LEN : header_len]
+            enc_key, mac_key = _derive_keys(password, salt)
+
+            tag_len = hashes.SHA256().digest_size  # 32
+            fin.seek(0, os.SEEK_END)
+            total_size = fin.tell()
+
+            min_size = header_len + tag_len
+            if total_size < min_size:
+                raise ValueError("Encrypted file too short.")
+
+            ciphertext_size = total_size - (header_len + tag_len)
+
+            h = hmac.HMAC(mac_key, hashes.SHA256())
+            h.update(header)
+
+            fin.seek(header_len)
+
+            cipher = Cipher(algorithms.AES(enc_key), modes.CTR(iv))
+            decryptor = cipher.decryptor()
+
+            remaining = ciphertext_size
+
+            with tmp_out.open("wb") as fout:
+                while remaining > 0:
+                    to_read = CHUNK_SIZE if remaining >= CHUNK_SIZE else remaining
+                    c = fin.read(to_read)
+                    if len(c) != to_read:
+                        raise ValueError("Unexpected EOF while reading ciphertext.")
+                    remaining -= to_read
+
+                    h.update(c)
+                    p = decryptor.update(c)
+                    if p:
+                        fout.write(p)
+
+                final = decryptor.finalize()
+                if final:
+                    fout.write(final)
+
+                stored_tag = fin.read(tag_len)
+                if len(stored_tag) != tag_len:
+                    raise ValueError("Missing authentication tag.")
+
+            # Verify integrity (raises on failure)
+            h.verify(stored_tag)
+
+        # Success: atomically move tmp to destination
+        tmp_out.replace(out_path)
+
+    except Exception:
+        # Best-effort cleanup
+        if tmp_out.exists():
+            try:
+                tmp_out.unlink()
+            except OSError:
+                pass
+        raise
