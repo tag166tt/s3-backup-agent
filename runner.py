@@ -1,6 +1,5 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
-import os
 from pathlib import Path
 import random
 import sys
@@ -8,50 +7,32 @@ from typing import List
 
 from prometheus_client import Counter, Gauge, Histogram, start_http_server
 
+from env import env, env_int
+
 
 # ----------------------------
 # Env helpers
 # ----------------------------
-def env(name: str, default: str | None = None) -> str | None:
-    """Gets an environment variable or returns a default value.
-
-    Args:
-        name: The name of the environment variable.
-        default: The default value to return if the environment variable is not set or empty.
-
-    Returns:
-        The value of the environment variable, or the default value if it's not set or empty.
+def env_bool(name: str, default: bool) -> bool:
     """
-    v = os.getenv(name)
-    return v if v is not None and v != "" else default
-
-
-def env_int(name: str, default: int) -> int:
-    """Gets an environment variable as an integer.
-
-    Args:
-        name: The name of the environment variable.
-        default: The default value to return if the environment variable is not set.
-
-    Returns:
-        The environment variable value as an integer.
-
-    Raises:
-        SystemExit: If the environment variable exists but is not a valid integer.
+    Parse a boolean environment variable.
+    Accepts: 1/0, true/false, yes/no, y/n, on/off (case-insensitive).
+    Empty/unset -> default.
     """
     v = env(name)
     if v is None:
         return default
-    try:
-        return int(v)
-    except ValueError:
-        raise SystemExit(f"Invalid int for {name}: {v!r}")
+    s = str(v).strip().lower()
+    if s in {"1", "true", "yes", "y", "on"}:
+        return True
+    if s in {"0", "false", "no", "n", "off"}:
+        return False
+    raise SystemExit(f"Invalid boolean for {name}: {v!r}")
 
 
 # ----------------------------
 # Metrics
 # ----------------------------
-# Labels kept small/controlled (folder basename) to avoid high-cardinality issues.
 backup_runs_total = Counter(
     "backup_runs_total",
     "Number of backup runs by folder and result",
@@ -94,17 +75,7 @@ backup_discovered_folders = Gauge(
 # Scheduling helpers
 # ----------------------------
 def parse_hhmm(s: str) -> tuple[int, int]:
-    """Parses a "HH:MM" string into hours and minutes.
-
-    Args:
-        s: The time string in "HH:MM" format.
-
-    Returns:
-        A tuple of (hours, minutes).
-
-    Raises:
-        SystemExit: If the format is invalid or values are out of range.
-    """
+    """Parses a "HH:MM" string into hours and minutes."""
     try:
         hh, mm = s.split(":")
         h = int(hh)
@@ -117,15 +88,7 @@ def parse_hhmm(s: str) -> tuple[int, int]:
 
 
 def seconds_until_next_daily_utc(h: int, m: int) -> float:
-    """Calculates seconds until the next occurrence of a daily UTC time.
-
-    Args:
-        h: Hour (0-23).
-        m: Minute (0-59).
-
-    Returns:
-        The number of seconds until the next occurrence of HH:MM UTC.
-    """
+    """Calculates seconds until the next occurrence of a daily UTC time."""
     now = datetime.now(timezone.utc)
     target = now.replace(hour=h, minute=m, second=0, microsecond=0)
     if target <= now:
@@ -137,17 +100,7 @@ def seconds_until_next_daily_utc(h: int, m: int) -> float:
 # Folder discovery
 # ----------------------------
 def discover_folders() -> List[Path]:
-    """Discovers subdirectories under BACKUP_DATA_ROOT that should be backed up.
-
-    Excludes folders listed in the BACKUP_EXCLUDE environment variable.
-
-    Returns:
-        A list of Path objects for the discovered folders.
-
-    Raises:
-        SystemExit: If BACKUP_DATA_ROOT doesn't exist or is not a directory,
-            or if no folders are found.
-    """
+    """Discovers subdirectories under BACKUP_DATA_ROOT that should be backed up."""
     root = Path(env("BACKUP_DATA_ROOT", "/data"))
     if not root.exists() or not root.is_dir():
         raise SystemExit(f"Data root does not exist or is not a directory: {root}")
@@ -173,20 +126,7 @@ HEALTH_FILE = Path(env("HEALTHCHECK_FILE", "/tmp/last_success"))
 
 
 async def run_one(folder: Path, sem: asyncio.Semaphore) -> int:
-    """Performs a backup of a single folder by calling the encryption script.
-
-    The process involves:
-    1. Running `encrypt.py` which zips and encrypts the folder.
-    2. Updating metrics and health check file based on the result.
-
-    Args:
-        folder: The Path to the folder to back up.
-        sem: An asyncio Semaphore to limit concurrency.
-
-    Returns:
-        0 if successful, 1 if failed.
-    """
-    # Update if your encryption script/module name differs
+    """Performs a backup of a single folder by calling the encryption script."""
     cmd = ["python", "encrypt.py", str(folder)]
     folder_label = folder.name
 
@@ -230,14 +170,7 @@ async def run_one(folder: Path, sem: asyncio.Semaphore) -> int:
 
 
 async def run_batch(folders: List[Path]) -> int:
-    """Runs a batch of backups for a list of folders.
-
-    Args:
-        folders: A list of Paths to folders to back up.
-
-    Returns:
-        The total count of failed backups in this batch.
-    """
+    """Runs a batch of backups for a list of folders."""
     max_conc = env_int("BACKUP_MAX_CONCURRENCY", 4)
     sem = asyncio.Semaphore(max(1, max_conc))
 
@@ -263,14 +196,7 @@ async def run_batch(folders: List[Path]) -> int:
 
 
 async def main_async() -> int:
-    """The main asynchronous entry point of the runner.
-
-    Handles discovery, scheduling (either one-shot, interval, or daily),
-    and execution of backup batches.
-
-    Returns:
-        0 on success (or when in daemon mode), or non-zero on error.
-    """
+    """The main asynchronous entry point of the runner."""
     # Start metrics server
     metrics_port = env_int("METRICS_PORT", 8000)
     start_http_server(metrics_port, addr="0.0.0.0")
@@ -299,6 +225,16 @@ async def main_async() -> int:
         print(f"Initial jitter sleep: {j}s")
         await asyncio.sleep(j)
 
+    # Tunable startup run (default: true)
+    run_on_startup = env_bool("BACKUP_RUN_ON_STARTUP", True)
+    if run_on_startup:
+        print("Running initial backup batch on startup (BACKUP_RUN_ON_STARTUP=true)...")
+        rc = await run_batch(folders)
+        if rc != 0:
+            print("One or more backups failed in the startup batch.", file=sys.stderr)
+    else:
+        print("Skipping startup backup batch (BACKUP_RUN_ON_STARTUP=false).")
+
     if mode_interval:
         interval = env_int("BACKUP_INTERVAL_SECONDS", 3600)
         if interval < 10:
@@ -306,10 +242,10 @@ async def main_async() -> int:
             return 2
 
         while True:
+            await asyncio.sleep(interval)
             rc = await run_batch(folders)
             if rc != 0:
                 print("One or more backups failed in this batch.", file=sys.stderr)
-            await asyncio.sleep(interval)
 
     # Daily UTC
     h, m = parse_hhmm(mode_daily)
@@ -324,11 +260,7 @@ async def main_async() -> int:
 
 
 def main() -> int:
-    """The synchronous entry point that runs the asyncio loop.
-
-    Returns:
-        The exit code.
-    """
+    """The synchronous entry point that runs the asyncio loop."""
     try:
         return asyncio.run(main_async())
     except KeyboardInterrupt:
