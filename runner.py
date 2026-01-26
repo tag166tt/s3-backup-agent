@@ -8,7 +8,7 @@ from typing import List
 from prometheus_client import Counter, Gauge, Histogram, start_http_server
 
 from env import env, env_int
-from s3 import make_s3_client, apply_retention_for_prefix
+from s3 import apply_retention_for_prefix, make_s3_client
 
 
 # ----------------------------
