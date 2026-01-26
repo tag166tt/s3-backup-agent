@@ -26,7 +26,7 @@ It is designed to run continuously as a container, automatically backing up moun
 - [Configuration](#configuration)
   - [Required environment variables](#required-environment-variables)
   - [Scheduling](#scheduling)
-  - [Folder discovery](#folder-discovery)
+  - [Folder discovery & startup behavior](#folder-discovery--startup-behavior)
   - [S3 object naming](#s3-object-naming)
   - [Healthcheck](#healthcheck)
 - [Prometheus metrics](#prometheus-metrics)
@@ -78,6 +78,11 @@ backups/photos/20260125T023000Z.zip.enc
 backups/documents/20260125T023000Z.zip.enc
 ```
 
+> On container startup, `s3-backup-agent` performs an immediate backup run
+> by default. This behavior can be disabled by setting
+> `BACKUP_RUN_ON_STARTUP=false`.
+
+
 ---
 
 ## Requirements
@@ -104,6 +109,12 @@ docker run --rm \
   ghcr.io/tag166tt/s3-backup-agent
 ```
 
+To disable the initial backup run on container startup:
+
+```bash
+-e BACKUP_RUN_ON_STARTUP=false
+```
+
 ---
 
 ## Configuration
@@ -125,14 +136,15 @@ docker run --rm \
 | `BACKUP_INTERVAL_SECONDS` | Run every N seconds        |
 | `BACKUP_DAILY_UTC`        | Run daily at `HH:MM` (UTC) |
 
-### Folder discovery
+### Folder discovery & startup behavior
 
-| Variable                 | Default   | Description                             |
-|--------------------------|-----------|-----------------------------------------|
-| `BACKUP_DATA_ROOT`       | `/data`   | Root directory for backups              |
-| `BACKUP_EXCLUDE`         | *(unset)* | Comma-separated folder names to ignore  |
-| `BACKUP_MAX_CONCURRENCY` | `4`       | Number of folders backed up in parallel |
-| `BACKUP_JITTER_SECONDS`  | `0`       | Random startup delay                    |
+| Variable                    | Default | Description                                               |
+|-----------------------------|---------|-----------------------------------------------------------|
+| `BACKUP_DATA_ROOT`          | `/data` | Root directory for backups                                |
+| `BACKUP_EXCLUDE`            | *(unset)* | Comma-separated folder names to ignore                  |
+| `BACKUP_MAX_CONCURRENCY`    | `4`     | Number of folders backed up in parallel                   |
+| `BACKUP_JITTER_SECONDS`     | `0`     | Random startup delay (seconds)                            |
+| `BACKUP_RUN_ON_STARTUP`     | `true`  | Run a backup batch immediately when the container starts  |
 
 ### S3 object naming
 
