@@ -146,6 +146,14 @@ To disable the initial backup run on container startup:
 | `BACKUP_JITTER_SECONDS`     | `0`     | Random startup delay (seconds)                            |
 | `BACKUP_RUN_ON_STARTUP`     | `true`  | Run a backup batch immediately when the container starts  |
 
+### Work directory
+
+Temporary ZIP/encrypted files are created in `BACKUP_WORK_DIR`.
+
+| Variable | Default | Description |
+|---------|---------|-------------|
+| `BACKUP_WORK_DIR` | `/tmp` | Directory used for temporary working files (zip + encrypted archive) |
+
 ### S3 object naming
 
 | Variable            | Default    | Description                                |
