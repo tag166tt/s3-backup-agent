@@ -72,7 +72,10 @@ def main() -> int:
     if storage_class:
         extra_args["StorageClass"] = storage_class
 
-    with tempfile.TemporaryDirectory() as td:
+    work_dir = Path(env("BACKUP_WORK_DIR", "/tmp")).expanduser()
+    work_dir.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(dir=str(work_dir)) as td:
         td_path = Path(td)
 
         # key looks like "<folder>/<timestamp>.zip.enc" or "prefix/<folder>/<timestamp>.zip.enc"
