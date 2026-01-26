@@ -1,33 +1,21 @@
 import argparse
 from pathlib import Path
 import sys
+import tempfile
 
-from crypto import decrypt_bytes
+from crypto import decrypt_file
 from env import env
-from s3 import download_object_bytes, make_s3_client
+from s3 import download_from_s3, make_s3_client
 
 
 def parse_args():
-    """Parses command-line arguments for the decryption script.
-
-    Returns:
-        The parsed argparse.Namespace object.
-    """
     p = argparse.ArgumentParser(description="Download and decrypt an encrypted ZIP from S3-compatible storage.")
-    p.add_argument("key", help="S3 object key to download (e.g. backups/20260125T120000Z-folder.zip.enc)")
+    p.add_argument("key", help="S3 object key to download (e.g. backups/photos/20260125T120000Z.zip.enc)")
     p.add_argument("--out", default=None, help="Output path for decrypted ZIP (default: ./decrypted.zip)")
     return p.parse_args()
 
 
 def main() -> int:
-    """The main entry point for the decryption script.
-
-    Downloads an encrypted object from S3, decrypts it using the provided
-    password, and saves the result as a ZIP file.
-
-    Returns:
-        0 on success, non-zero on failure.
-    """
     args = parse_args()
 
     bucket = env("S3_BUCKET")
@@ -41,20 +29,25 @@ def main() -> int:
         return 2
 
     out_path = Path(args.out).expanduser() if args.out else Path("decrypted.zip")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
 
     s3 = make_s3_client()
 
-    print(f"Downloading s3://{bucket}/{args.key}")
-    enc = download_object_bytes(s3, bucket, args.key)
-    print(f"Downloaded {len(enc)} bytes")
+    with tempfile.TemporaryDirectory() as td:
+        td_path = Path(td)
+        enc_path = td_path / "downloaded.zip.enc"
 
-    try:
-        plaintext_zip = decrypt_bytes(password, enc)
-    except Exception as e:
-        print(f"Decryption failed: {e}", file=sys.stderr)
-        return 1
+        print(f"Downloading s3://{bucket}/{args.key} -> {enc_path}")
+        download_from_s3(s3, bucket, args.key, enc_path)
+        print(f"Downloaded {enc_path.stat().st_size} bytes")
 
-    out_path.write_bytes(plaintext_zip)
+        try:
+            print(f"Decrypting -> {out_path}")
+            decrypt_file(password, enc_path, out_path)
+        except Exception as e:
+            print(f"Decryption failed: {e}", file=sys.stderr)
+            return 1
+
     print(f"Wrote decrypted ZIP: {out_path}")
     print("Unzip it with your normal unzip tool.")
     return 0
