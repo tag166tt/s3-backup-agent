@@ -178,6 +178,7 @@ whose filenames match the backup timestamp format.
 | Variable                  | Default | Description                                         |
 |---------------------------|---------|-----------------------------------------------------|
 | `BACKUP_RETENTION_DAYS`   | `0`     | Number of days to keep backups (0 = disabled)       |
+| `S3_DELETE_BATCH_SIZE`    | `1000`  | Number of keys to delete per S3 API call (1-1000)   |
 
 When enabled, backups older than the configured number of days are deleted
 after each successful backup batch.

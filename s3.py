@@ -17,9 +17,9 @@ def make_s3_client() -> "boto3.client":
     path_style = env_bool("S3_PATH_STYLE", False)
     verify_ssl = env_bool("S3_VERIFY_SSL", True)
 
-    access_key = env("S3_ACCESS_KEY")
-    secret_key = env("S3_SECRET_KEY")
-    session_token = env("S3_SESSION_TOKEN")  # optional
+    access_key = env("S3_ACCESS_KEY") or env("AWS_ACCESS_KEY_ID")
+    secret_key = env("S3_SECRET_KEY") or env("AWS_SECRET_ACCESS_KEY")
+    session_token = env("S3_SESSION_TOKEN") or env("AWS_SESSION_TOKEN")
 
     if not endpoint_url:
         raise SystemExit("Missing env var: S3_ENDPOINT_URL")
@@ -160,22 +160,45 @@ def apply_retention_for_prefix(
 ) -> int:
     """
     Delete objects older than retention_days under a prefix.
+
+    Streaming implementation:
+      - iterates keys under the prefix
+      - buffers deletions up to delete_batch_size
+      - calls DeleteObjects in batches (max 1000 per S3 API)
+
     Only deletes keys whose filename matches the timestamp format + suffix.
     Returns number of deleted objects.
     """
+    delete_batch_size = env_int("S3_DELETE_BATCH_SIZE", 1000)
     if retention_days <= 0:
         return 0
+
+    if delete_batch_size < 1:
+        delete_batch_size = 1
+    if delete_batch_size > 1000:
+        delete_batch_size = 1000
 
     now = now or datetime.now(timezone.utc)
     cutoff = now - timedelta(days=retention_days)
 
-    to_delete: list[str] = []
+    deleted_count = 0
+    batch: list[str] = []
+
     for key in iter_object_keys(client, bucket, prefix):
         ts = _parse_ts_from_key(key, suffix=suffix)
-        if ts is None:
+        if ts is None or ts >= cutoff:
             continue
-        if ts < cutoff:
-            to_delete.append(key)
 
-    delete_keys(client, bucket, to_delete)
-    return len(to_delete)
+        batch.append(key)
+
+        if len(batch) >= delete_batch_size:
+            delete_keys(client, bucket, batch)
+            deleted_count += len(batch)
+            batch.clear()
+
+    # Flush last partial batch
+    if batch:
+        delete_keys(client, bucket, batch)
+        deleted_count += len(batch)
+
+    return deleted_count
