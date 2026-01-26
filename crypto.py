@@ -1,9 +1,9 @@
 import os
 from pathlib import Path
 
-from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives import hashes, hmac
+from cryptography.hazmat.primitives.ciphers import algorithms, Cipher, modes
+from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
 MAGIC = b"ZENC2"  # new format (streaming)
 SALT_LEN = 16

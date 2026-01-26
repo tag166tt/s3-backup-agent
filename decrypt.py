@@ -1,7 +1,7 @@
 import argparse
+from pathlib import Path
 import sys
 import tempfile
-from pathlib import Path
 
 from crypto import decrypt_file
 from env import env
