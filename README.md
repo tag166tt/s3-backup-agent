@@ -104,8 +104,8 @@ docker run --rm \
   -e S3_ENDPOINT_URL=https://minio.example.com \
   -e S3_BUCKET=my-backups \
   -e BACKUP_PASSWORD=super-secret \
-  -e AWS_ACCESS_KEY_ID=... \
-  -e AWS_SECRET_ACCESS_KEY=... \
+  -e S3_ACCESS_KEY=... \
+  -e S3_SECRET_KEY=... \
   ghcr.io/tag166tt/s3-backup-agent
 ```
 
@@ -121,13 +121,13 @@ To disable the initial backup run on container startup:
 
 ### Required environment variables
 
-| Variable                | Description                    |
-|-------------------------|--------------------------------|
-| `S3_ENDPOINT_URL`       | S3 endpoint (AWS, MinIO, etc.) |
-| `S3_BUCKET`             | Destination bucket             |
-| `BACKUP_PASSWORD`       | Encryption password            |
-| `AWS_ACCESS_KEY_ID`     | S3 access key                  |
-| `AWS_SECRET_ACCESS_KEY` | S3 secret key                  |
+| Variable               | Description                    |
+|------------------------|--------------------------------|
+| `S3_ENDPOINT_URL`      | S3 endpoint (AWS, MinIO, etc.) |
+| `S3_BUCKET`            | Destination bucket             |
+| `BACKUP_PASSWORD`      | Encryption password            |
+| `S3_ACCESS_KEY`        | S3 access key                  |
+| `S3_SECRET_KEY`        | S3 secret key                  |
 
 ### Scheduling
 
