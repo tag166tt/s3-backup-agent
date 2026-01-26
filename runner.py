@@ -10,21 +10,21 @@ from prometheus_client import start_http_server
 
 from env import env, env_bool, env_int
 from metrics import (
-    backup_runs_total,
-    backup_run_duration_seconds,
+    backup_compression_ratio,
+    backup_discovered_folders,
     backup_in_progress,
-    backup_last_success_timestamp,
     backup_last_batch_duration_seconds,
     backup_last_batch_success,
-    backup_discovered_folders,
+    backup_last_success_timestamp,
     backup_retention_deleted_objects_total,
-    backup_retention_last_run_timestamp,
     backup_retention_errors_total,
+    backup_retention_last_run_timestamp,
+    backup_run_duration_seconds,
+    backup_runs_total,
+    backup_source_bytes_total,
     backup_upload_bytes_total,
     backup_upload_duration_seconds,
     backup_upload_failures_total,
-    backup_source_bytes_total,
-    backup_compression_ratio,
     observe_error,
 )
 from s3 import apply_retention_for_prefix, make_s3_client
