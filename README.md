@@ -11,9 +11,11 @@
 
 ![License](https://img.shields.io/github/license/tag166tt/s3-backup-agent)
 
-`s3-backup-agent` is a lightweight, Docker-first service that performs **encrypted, scheduled backups of folders to S3-compatible object storage**.
+`s3-backup-agent` is a lightweight, Docker-first service that performs **encrypted, scheduled backups of folders to
+S3-compatible object storage**.
 
-It is designed to run continuously as a container, automatically backing up mounted folders, exposing health status and Prometheus metrics, and requiring minimal configuration.
+It is designed to run continuously as a container, automatically backing up mounted folders, exposing health status and
+Prometheus metrics, and requiring minimal configuration.
 
 ---
 
@@ -24,11 +26,11 @@ It is designed to run continuously as a container, automatically backing up moun
 - [Requirements](#requirements)
 - [Quick start](#quick-start)
 - [Configuration](#configuration)
-  - [Required environment variables](#required-environment-variables)
-  - [Scheduling](#scheduling)
-  - [Folder discovery & startup behavior](#folder-discovery--startup-behavior)
-  - [S3 object naming](#s3-object-naming)
-  - [Healthcheck](#healthcheck)
+    - [Required environment variables](#required-environment-variables)
+    - [Scheduling](#scheduling)
+    - [Folder discovery & startup behavior](#folder-discovery--startup-behavior)
+    - [S3 object naming](#s3-object-naming)
+    - [Healthcheck](#healthcheck)
 - [Prometheus metrics](#prometheus-metrics)
 - [Volumes](#volumes)
 - [Development](#development)
@@ -42,17 +44,17 @@ It is designed to run continuously as a container, automatically backing up moun
 
 - 🔐 **Strong encryption** (AES-256, password-based)
 - ☁️ **S3-compatible storage**
-  - AWS S3
-  - MinIO
-  - Ceph
-  - Wasabi
-  - Backblaze B2 (S3 API)
-  - OVH
-  - Any other S3-compatible storage
+    - AWS S3
+    - MinIO
+    - Ceph
+    - Wasabi
+    - Backblaze B2 (S3 API)
+    - OVH
+    - Any other S3-compatible storage
 - 🐳 **Docker-first design**
 - ⏱️ **Scheduled execution**
-  - Fixed interval
-  - Daily at a specific UTC time
+    - Fixed interval
+    - Daily at a specific UTC time
 - ⚙️ **Concurrent backups** of multiple folders
 - ❤️ **Docker healthcheck**
 - 📊 **Prometheus metrics**
@@ -64,9 +66,9 @@ It is designed to run continuously as a container, automatically backing up moun
 
 1. All folders to back up are mounted as subdirectories under `/data`
 2. Each folder is:
-   - zipped
-   - encrypted
-   - uploaded to object storage
+    - zipped
+    - encrypted
+    - uploaded to object storage
 3. Objects are stored using this key format:
 
 `<S3_PREFIX>/<folder_name>/<UTC_TIMESTAMP>.zip.enc`
@@ -81,6 +83,9 @@ backups/documents/20260125T023000Z.zip.enc
 > On container startup, `s3-backup-agent` performs an immediate backup run
 > by default. This behavior can be disabled by setting
 > `BACKUP_RUN_ON_STARTUP=false`.
+
+> If `BACKUP_RETENTION_DAYS` is set, the agent automatically removes
+> backups older than the configured number of days from object storage.
 
 
 ---
@@ -121,13 +126,13 @@ To disable the initial backup run on container startup:
 
 ### Required environment variables
 
-| Variable               | Description                    |
-|------------------------|--------------------------------|
-| `S3_ENDPOINT_URL`      | S3 endpoint (AWS, MinIO, etc.) |
-| `S3_BUCKET`            | Destination bucket             |
-| `BACKUP_PASSWORD`      | Encryption password            |
-| `S3_ACCESS_KEY`        | S3 access key                  |
-| `S3_SECRET_KEY`        | S3 secret key                  |
+| Variable          | Description                    |
+|-------------------|--------------------------------|
+| `S3_ENDPOINT_URL` | S3 endpoint (AWS, MinIO, etc.) |
+| `S3_BUCKET`       | Destination bucket             |
+| `BACKUP_PASSWORD` | Encryption password            |
+| `S3_ACCESS_KEY`   | S3 access key                  |
+| `S3_SECRET_KEY`   | S3 secret key                  |
 
 ### Scheduling
 
@@ -148,11 +153,12 @@ To disable the initial backup run on container startup:
 
 ### Work directory
 
-Temporary ZIP/encrypted files are created in `BACKUP_WORK_DIR`.
+Temporary working files (ZIPs and encrypted archives) are created in `BACKUP_WORK_DIR`. Mount this directory if you want
+to control disk usage.
 
-| Variable | Default | Description |
-|---------|---------|-------------|
-| `BACKUP_WORK_DIR` | `/tmp` | Directory used for temporary working files (zip + encrypted archive) |
+| Variable          | Default | Description                                |
+|-------------------|---------|--------------------------------------------|
+| `BACKUP_WORK_DIR` | `/tmp`  | Directory used for temporary working files |
 
 ### S3 object naming
 
@@ -161,12 +167,34 @@ Temporary ZIP/encrypted files are created in `BACKUP_WORK_DIR`.
 | `S3_PREFIX`         | *(unset)*  | Optional top-level prefix (e.g. `backups`) |
 | `BACKUP_KEY_SUFFIX` | `.zip.enc` | Object suffix                              |
 
+### Backup retention
+
+`s3-backup-agent` can automatically delete old backups from the bucket
+after a configurable retention period.
+
+Retention is applied **per folder prefix** and only affects objects
+whose filenames match the backup timestamp format.
+
+| Variable                  | Default | Description                                         |
+|---------------------------|---------|-----------------------------------------------------|
+| `BACKUP_RETENTION_DAYS`   | `0`     | Number of days to keep backups (0 = disabled)       |
+
+When enabled, backups older than the configured number of days are deleted
+after each successful backup batch.
+
+Example:
+
+```bash
+-e BACKUP_RETENTION_DAYS=30
+```
+This keeps the last 30 days of backups per folder.
+
 ### Healthcheck
 
 `s3-backup-agent` writes a heartbeat file after each successful backup batch.
 
 | Variable                      | Default             | Description              |
-| ----------------------------- | ------------------- | ------------------------ |
+|-------------------------------|---------------------|--------------------------|
 | `HEALTHCHECK_FILE`            | `/tmp/last_success` | Heartbeat file           |
 | `HEALTHCHECK_MAX_AGE_SECONDS` | `7200`              | Max age before unhealthy |
 
@@ -197,7 +225,7 @@ Change the port with:
 ## Volumes
 
 | Path    | Purpose                                          |
-| ------- | ------------------------------------------------ |
+|---------|--------------------------------------------------|
 | `/data` | Source folders (recommended: read-only)          |
 | `/tmp`  | Temporary files (optional mount for performance) |
 
@@ -239,6 +267,7 @@ make sync
 - Object storage never sees plaintext data
 - Keep your `BACKUP_PASSWORD` safe — it is required to decrypt backups
 - Prefer mounting `/data` as read-only
+- Retention cleanup requires `s3:ListBucket` and `s3:DeleteObject` permissions
 
 ---
 

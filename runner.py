@@ -8,6 +8,7 @@ from typing import List
 from prometheus_client import Counter, Gauge, Histogram, start_http_server
 
 from env import env, env_int
+from s3 import make_s3_client, apply_retention_for_prefix
 
 
 # ----------------------------
@@ -134,7 +135,7 @@ async def run_one(folder: Path, sem: asyncio.Semaphore) -> int:
         backup_in_progress.inc()
         start = datetime.now(timezone.utc)
 
-        print(f"[{start.isoformat()}] START folder={folder_label} path={folder} cmd={' '.join(cmd)}")
+        print(f"[{start.isoformat()}] START folder={folder_label} path={folder}")
 
         with backup_run_duration_seconds.labels(folder=folder_label).time():
             proc = await asyncio.create_subprocess_exec(
@@ -147,7 +148,6 @@ async def run_one(folder: Path, sem: asyncio.Semaphore) -> int:
         end = datetime.now(timezone.utc)
         rc = proc.returncode
 
-        # Prefix output so logs stay readable under concurrency
         prefix = f"[{folder_label}] "
         if out:
             for line in out.decode(errors="replace").splitlines(True):
@@ -175,10 +175,7 @@ async def run_batch(folders: List[Path]) -> int:
     sem = asyncio.Semaphore(max(1, max_conc))
 
     batch_start = datetime.now(timezone.utc)
-    results = await asyncio.gather(
-        *[asyncio.create_task(run_one(folder, sem)) for folder in folders],
-        return_exceptions=False,
-    )
+    results = await asyncio.gather(*[asyncio.create_task(run_one(folder, sem)) for folder in folders])
     batch_end = datetime.now(timezone.utc)
 
     duration = (batch_end - batch_start).total_seconds()
@@ -188,13 +185,15 @@ async def run_batch(folders: List[Path]) -> int:
     backup_last_batch_success.set(1 if ok else 0)
 
     if ok:
-        # Heartbeat for Docker HEALTHCHECK
         HEALTH_FILE.write_text(datetime.now(timezone.utc).isoformat())
         backup_last_success_timestamp.set(datetime.now(timezone.utc).timestamp())
 
     return 0 if ok else 1
 
 
+# ----------------------------
+# Main
+# ----------------------------
 async def main_async() -> int:
     """The main asynchronous entry point of the runner."""
     # Start metrics server
@@ -225,13 +224,47 @@ async def main_async() -> int:
         print(f"Initial jitter sleep: {j}s")
         await asyncio.sleep(j)
 
-    # Tunable startup run (default: true)
+    # --- Startup run (tunable, default: true) ---
     run_on_startup = env_bool("BACKUP_RUN_ON_STARTUP", True)
-    if run_on_startup:
-        print("Running initial backup batch on startup (BACKUP_RUN_ON_STARTUP=true)...")
+
+    # --- Retention config ---
+    retention_days = env_int("BACKUP_RETENTION_DAYS", 0)
+    suffix = env("BACKUP_KEY_SUFFIX", ".zip.enc") or ".zip.enc"
+    bucket = env("S3_BUCKET")
+
+    s3 = None
+    base_prefix = (env("S3_PREFIX", "") or "").strip("/")
+
+    if retention_days > 0:
+        if not bucket:
+            print("BACKUP_RETENTION_DAYS set but S3_BUCKET is missing", file=sys.stderr)
+            return 2
+        s3 = make_s3_client()
+
+    def folder_prefix(name: str) -> str:
+        return f"{base_prefix}/{name}/" if base_prefix else f"{name}/"
+
+    async def run_and_cleanup(label: str):
         rc = await run_batch(folders)
         if rc != 0:
-            print("One or more backups failed in the startup batch.", file=sys.stderr)
+            print(f"One or more backups failed in the {label} batch.", file=sys.stderr)
+            return
+
+        if retention_days > 0 and s3:
+            deleted = 0
+            for f in folders:
+                deleted += apply_retention_for_prefix(
+                    s3,
+                    bucket=bucket,
+                    prefix=folder_prefix(f.name),
+                    retention_days=retention_days,
+                    suffix=suffix,
+                )
+            print(f"Retention: deleted {deleted} object(s) older than " f"{retention_days} days.")
+
+    if run_on_startup:
+        print("Running initial backup batch on startup...")
+        await run_and_cleanup("startup")
     else:
         print("Skipping startup backup batch (BACKUP_RUN_ON_STARTUP=false).")
 
@@ -243,20 +276,15 @@ async def main_async() -> int:
 
         while True:
             await asyncio.sleep(interval)
-            rc = await run_batch(folders)
-            if rc != 0:
-                print("One or more backups failed in this batch.", file=sys.stderr)
+            await run_and_cleanup("interval")
 
-    # Daily UTC
+    # Daily UTC mode
     h, m = parse_hhmm(mode_daily)
     while True:
         secs = seconds_until_next_daily_utc(h, m)
         print(f"Sleeping until next daily run (UTC {h:02d}:{m:02d}) in {int(secs)}s")
         await asyncio.sleep(secs)
-
-        rc = await run_batch(folders)
-        if rc != 0:
-            print("One or more backups failed in this batch.", file=sys.stderr)
+        await run_and_cleanup("daily")
 
 
 def main() -> int:

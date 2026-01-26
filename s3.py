@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
+from typing import Iterable
 
 import boto3
 from boto3.s3.transfer import TransferConfig
@@ -90,7 +91,7 @@ def build_object_key(folder: Path) -> str:
     """
     folder_name = folder.name
 
-    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%SZ")
     suffix = env("BACKUP_KEY_SUFFIX", ".zip.enc") or ".zip.enc"
 
     base_prefix = (env("S3_PREFIX", "") or "").strip("/")
@@ -98,3 +99,83 @@ def build_object_key(folder: Path) -> str:
         return f"{base_prefix}/{folder_name}/{ts}{suffix}"
 
     return f"{folder_name}/{ts}{suffix}"
+
+
+_TS_FMT = "%Y-%m-%dT%H-%M-%SZ"
+
+
+def iter_object_keys(client, bucket: str, prefix: str) -> Iterable[str]:
+    token = None
+    while True:
+        kwargs = {"Bucket": bucket, "Prefix": prefix}
+        if token:
+            kwargs["ContinuationToken"] = token
+
+        resp = client.list_objects_v2(**kwargs)
+        for obj in resp.get("Contents", []):
+            yield obj["Key"]
+
+        if resp.get("IsTruncated"):
+            token = resp.get("NextContinuationToken")
+        else:
+            break
+
+
+def delete_keys(client, bucket: str, keys: list[str]) -> None:
+    if not keys:
+        return
+
+    for i in range(0, len(keys), 1000):
+        batch = keys[i : i + 1000]
+        client.delete_objects(
+            Bucket=bucket,
+            Delete={"Objects": [{"Key": k} for k in batch], "Quiet": True},
+        )
+
+
+def _parse_ts_from_key(key: str, suffix: str) -> datetime | None:
+    """
+    Extract UTC timestamp from a key like:
+      <prefix>/<folder>/<YYYY-MM-DDTHH-MM-SSZ><suffix>
+    Returns None if format doesn't match.
+    """
+    filename = key.rsplit("/", 1)[-1]
+    if not filename.endswith(suffix):
+        return None
+
+    ts_str = filename[: -len(suffix)]
+    try:
+        return datetime.strptime(ts_str, _TS_FMT).replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def apply_retention_for_prefix(
+    client,
+    bucket: str,
+    prefix: str,
+    retention_days: int,
+    suffix: str = ".zip.enc",
+    now: datetime | None = None,
+) -> int:
+    """
+    Delete objects older than retention_days under a prefix.
+    Only deletes keys whose filename matches the timestamp format + suffix.
+    Returns number of deleted objects.
+    """
+    if retention_days <= 0:
+        return 0
+
+    now = now or datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=retention_days)
+
+    to_delete: list[str] = []
+    for key in iter_object_keys(client, bucket, prefix):
+        ts = _parse_ts_from_key(key, suffix=suffix)
+        if ts is None:
+            continue
+        if ts < cutoff:
+            to_delete.append(key)
+
+    delete_keys(client, bucket, to_delete)
+    return len(to_delete)
