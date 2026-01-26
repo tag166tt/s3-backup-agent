@@ -16,15 +16,15 @@ def make_s3_client() -> "boto3.client":
     path_style = env_bool("S3_PATH_STYLE", False)
     verify_ssl = env_bool("S3_VERIFY_SSL", True)
 
-    access_key = env("AWS_ACCESS_KEY_ID")
-    secret_key = env("AWS_SECRET_ACCESS_KEY")
-    session_token = env("AWS_SESSION_TOKEN")  # optional
+    access_key = env("S3_ACCESS_KEY")
+    secret_key = env("S3_SECRET_KEY")
+    session_token = env("S3_SESSION_TOKEN")  # optional
 
     if not endpoint_url:
         raise SystemExit("Missing env var: S3_ENDPOINT_URL")
 
     if not access_key or not secret_key:
-        raise SystemExit("Missing env vars: AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY")
+        raise SystemExit("Missing env vars: S3_ACCESS_KEY and S3_SECRET_KEY")
 
     s3_config = Config(
         signature_version="s3v4",
